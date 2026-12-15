@@ -2,8 +2,9 @@
     const { before } = vendetta.patcher;
     const { React, ReactNative: RN } = vendetta.metro.common;
     const { storage } = vendetta.plugin;
-    const { useProxy } = vendetta.storage;
-    const { Forms } = vendetta.ui.components;
+    const useProxy = vendetta.storage && vendetta.storage.useProxy;
+    const Forms =
+        (vendetta.ui && vendetta.ui.components && vendetta.ui.components.Forms) || {};
 
     const RADIUS_KEYS = [
         "borderRadius",
@@ -37,25 +38,32 @@
         if (!hasRadius) return style;
         if (storage.keepCircles && isCircle(flat)) return style;
 
-        const out = { ...flat };
+        const out = Object.assign({}, flat);
         for (const k of RADIUS_KEYS) if (out[k]) out[k] = 0;
         return out;
     };
 
     const patchComponent = (Comp) => {
-        if (!Comp || typeof Comp.render !== "function") return;
-        unpatches.push(
-            before("render", Comp, (args) => {
-                const props = args[0];
-                if (props && props.style) {
-                    return [{ ...props, style: squarify(props.style) }, ...args.slice(1)];
-                }
-            })
-        );
+        try {
+            if (!Comp || typeof Comp.render !== "function") return;
+            unpatches.push(
+                before("render", Comp, (args) => {
+                    const props = args[0];
+                    if (props && props.style) {
+                        return [
+                            Object.assign({}, props, { style: squarify(props.style) }),
+                            ...args.slice(1),
+                        ];
+                    }
+                })
+            );
+        } catch (err) {
+            console.log("[Squarify] patch failed", err);
+        }
     };
 
     const Settings = () => {
-        useProxy(storage);
+        if (useProxy) useProxy(storage);
         const e = React.createElement;
         const set = (v) => { storage.keepCircles = v; };
 
@@ -77,7 +85,7 @@
 
     const plugin = {
         onLoad() {
-            storage.keepCircles ??= false;
+            if (storage.keepCircles === undefined) storage.keepCircles = false;
             patchComponent(RN.View);
             patchComponent(RN.Image);
             patchComponent(RN.TextInput);
